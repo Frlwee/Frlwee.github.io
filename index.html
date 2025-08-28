@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Фото с датой</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    .spec {
+        display: flex;
+        flex-direction: column;
+
+        width: 100vw;
+        height: 100vh;
+    }
+    body {
+        margin: 0;
+        padding: 0;
+        font-family: sans-serif;
+        text-align: center;
+
+        color: white;
+        background-color: #474A51;
+    }
+    #orient {
+        padding-top: 50px;
+        display: flex;
+        justify-content: start;
+        align-items: center;
+        flex-direction: column;
+        
+        max-width: 100%;
+        max-height: 100%;
+        width: 100%;
+        height: 100%;
+    }
+    #downloadZip {
+      margin-top: 10px;
+      padding: 10px 20px;
+      background-color: #4CAF50;
+      color: white;
+      text-decoration: none;
+      border-radius: 5px;
+      display: none;
+    }
+    #downloadZip:hover {
+      background-color: #45a049;
+    }
+    #special {
+        display: flex;
+        justify-content: end;
+        align-items: center;
+        flex-direction: column;
+
+        height: 100%;
+    }
+    #special__text {
+        color: darkgray;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="spec">
+    <div id="orient">
+    <h2>Загрузка фотографий</h2>
+    <input type="file" id="upload" accept="image/*" multiple><br>
+    <a id="downloadZip" download="photos.zip">Скачать (ZIP)</a>
+  </div>
+  
+  <div id="special">
+    <p id="special__text">создано для организационного отдела</p>
+  </div>
+  </div>
+
+  <canvas id="canvas" style="display: none;"></canvas>
+
+  <script>
+    const upload = document.getElementById('upload');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const downloadZip = document.getElementById('downloadZip');
+
+    function getCurrentDate() {
+      const today = new Date();
+      const dd = String(today.getDate()).padStart(2, '0');
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      return `${dd}.${mm}`;
+    }
+
+    function drawDateOnImage(img, dateText) {
+      return new Promise((resolve) => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+
+        const fontSize = Math.floor(img.width / 20);
+        ctx.font = `${fontSize}px Arial`;
+
+        const textWidth = ctx.measureText(dateText).width;
+        const padding = 20;
+        const textPadding = 10;
+
+        const boxWidth = textWidth + textPadding * 2;
+        const boxHeight = fontSize + textPadding * 2;
+        const x = img.width - boxWidth - padding;
+        const y = padding;
+        const radius = 12;
+
+        // Закруглённый белый прямоугольник
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + boxWidth - radius, y);
+        ctx.quadraticCurveTo(x + boxWidth, y, x + boxWidth, y + radius);
+        ctx.lineTo(x + boxWidth, y + boxHeight - radius);
+        ctx.quadraticCurveTo(x + boxWidth, y + boxHeight, x + boxWidth - radius, y + boxHeight);
+        ctx.lineTo(x + radius, y + boxHeight);
+        ctx.quadraticCurveTo(x, y + boxHeight, x, y + boxHeight - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+
+        ctx.fillStyle = 'white';
+        ctx.fill();
+
+        ctx.fillStyle = 'black';
+        ctx.fillText(dateText, x + textPadding, y + fontSize + textPadding / 2);
+
+        // Вернуть Data URL изображения
+        canvas.toBlob((blob) => {
+          resolve(blob);
+        }, 'image/png');
+      });
+    }
+
+    upload.addEventListener('change', async (event) => {
+      const files = Array.from(event.target.files);
+      if (files.length === 0) return;
+
+      const zip = new JSZip();
+      const dateText = getCurrentDate();
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const img = new Image();
+
+        const imgLoaded = new Promise((resolve) => {
+          img.onload = () => resolve();
+        });
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+
+        await imgLoaded;
+
+        const processedBlob = await drawDateOnImage(img, dateText);
+
+        // Имя файла в архиве
+        const fileName = file.name.replace(/\.[^/.]+$/, "") + `.png`;
+        zip.file(fileName, processedBlob);
+      }
+
+      // Генерация ZIP
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      downloadZip.href = url;
+      downloadZip.style.display = 'inline-block';
+    });
+  </script>
+
+</body>
+</html>
